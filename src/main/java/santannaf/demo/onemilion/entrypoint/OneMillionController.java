@@ -1,5 +1,7 @@
 package santannaf.demo.onemilion.entrypoint;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +15,8 @@ import java.util.Map;
 @RequestMapping("/v1/one-million")
 public class OneMillionController {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(OneMillionController.class);
+
     private final OneMillionService service;
 
     public OneMillionController(OneMillionService service) {
@@ -21,6 +25,7 @@ public class OneMillionController {
 
     @PostMapping
     ResponseEntity<?> postRequest() {
+        LOGGER.info("Received request");
         service.enqueue("My request", "Hello, world");
         return ResponseEntity.accepted().build();
     }

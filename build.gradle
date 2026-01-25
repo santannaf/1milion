@@ -1,8 +1,8 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.0.1'
+    id 'org.springframework.boot' version '4.0.2'
     id 'io.spring.dependency-management' version '1.1.7'
-    id 'org.graalvm.buildtools.native' version '0.11.3'
+    id 'org.graalvm.buildtools.native' version '0.11.4'
 }
 
 group = 'santannaf.demo.onemilion'
@@ -36,4 +36,23 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+graalvmNative {
+    binaries {
+        main {
+            imageName = "app"
+            verbose = true
+            debug = true
+            mainClass = 'santannaf.demo.Application'
+            buildArgs(
+                    "--color=always",
+                    "-H:+AddAllCharsets",
+                    "-J-Dfile.encoding=UTF-8",
+                    "-J-Duser.language=pt",
+                    "-J-Duser.country=BR",
+                    "-J-Duser.timezone=America/Sao_Paulo"
+            )
+        }
+    }
 }
