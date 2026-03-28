@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.LongAdder;
 public class OneMillionService implements SmartLifecycle {
     private final int partitions = Math.max(1, Runtime.getRuntime().availableProcessors());
     private final int capacityPerPartition = 50_000;
-    private final Duration enqueueTimeout = Duration.ofMillis(5); // 0 = não bloquear
+    private final Duration enqueueTimeout = Duration.ZERO; // non-blocking offer para máximo throughput
 
     // ====== Infra ======
     private final List<BlockingQueue<Message>> queues = new ArrayList<>();
@@ -35,8 +35,14 @@ public class OneMillionService implements SmartLifecycle {
     }
 
     public static class QueueSaturatedException extends RuntimeException {
-        public QueueSaturatedException() {
-            super("Queue saturated");
+        private static final QueueSaturatedException INSTANCE = new QueueSaturatedException();
+
+        private QueueSaturatedException() {
+            super("Queue saturated", null, true, false); // sem stack trace
+        }
+
+        public static QueueSaturatedException instance() {
+            return INSTANCE;
         }
     }
 
@@ -60,7 +66,7 @@ public class OneMillionService implements SmartLifecycle {
 
         if (!ok) {
             dropped.increment();
-            throw new QueueSaturatedException();
+            throw QueueSaturatedException.instance();
         }
         enqueued.increment();
     }
@@ -70,22 +76,34 @@ public class OneMillionService implements SmartLifecycle {
         return (key.hashCode() & 0x7fffffff) % partitions;
     }
 
+    private static final int DRAIN_BATCH = 256;
+
     private void consumeLoop(int part) {
         final BlockingQueue<Message> q = queues.get(part);
+        final List<Message> batch = new ArrayList<>(DRAIN_BATCH);
+
         while (running || !q.isEmpty()) {
             try {
-                Message m = q.poll(200, TimeUnit.MILLISECONDS);
-                if (m == null) continue;
+                // espera pela primeira mensagem
+                Message first = q.poll(200, TimeUnit.MILLISECONDS);
+                if (first == null) continue;
 
-                // PROCESSAMENTO REAL AQUI
-                processMessage(m);
+                batch.add(first);
+                // drena mais mensagens disponíveis sem bloquear (1 lock acquisition)
+                q.drainTo(batch, DRAIN_BATCH - 1);
 
-                processed.increment();
+                for (Message message : batch) {
+                    try {
+                        processMessage(message);
+                        processed.increment();
+                    } catch (Exception e) {
+                        failures.increment();
+                    }
+                }
+                batch.clear();
             } catch (InterruptedException ie) {
-                if (!running) break; // parando
+                if (!running) break;
                 Thread.currentThread().interrupt();
-            } catch (Exception e) {
-                failures.increment();
             }
         }
     }
